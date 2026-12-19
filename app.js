@@ -476,13 +476,17 @@ if(IS_ADMIN_PAGE)cuse('user').then(async u=>{let ok=false;try{ok=!!u&&await u.ca
  if(!ok)return showGate();const s=document.createElement('script');s.src='admin.js';document.body.appendChild(s)});
 
 /* admin sign-in gate */
-function showGate(){const u=AU.user;
- sheet(`<div class="hd"><img alt="" src="${IMG.hr2}"><h2>Admin</h2><p>${AU.on?(u?'You are signed in as '+esc(u.email||'')+', but this account has no admin rights.':'Sign in with your admin account.'):'Firebase is not connected yet. Fill in firebase-config.js first.'}</p></div>
- <div class="bd">${AU.on?(u?`<button class="btn ghost" data-g="out">Sign out</button>`:`<button class="btn ghost gbtn" data-g="google">${G_ICON}<span>Continue with Google</span></button><p class="orl"><span>or with email</span></p>
+function showGate(){const u=AU.user;const unver=u&&!u.emailVerified&&(u.providerData||[]).some(x=>x.providerId==='password');
+ const msg=!AU.on?'Firebase is not connected yet. Fill in firebase-config.js first.':!u?'Sign in with your admin account.':unver?'Confirm your email address first: we send you a link, you tap it, then come back here and tap “I confirmed it”.':'You are signed in as '+esc(u.email||'')+', but this account has no admin rights.';
+ sheet(`<div class="hd"><img alt="" src="${IMG.hr2}"><h2>Admin</h2><p>${msg}</p></div>
+ <div class="bd">${!AU.on?'':u?(unver?`<div class="row"><button class="btn" data-g="verify">Send confirmation email</button><button class="btn ghost" data-g="check">I confirmed it</button></div>`:'')+`<div class="row"><button class="btn ghost" data-g="out">Sign out</button></div>`
+  :`<button class="btn ghost gbtn" data-g="google">${G_ICON}<span>Continue with Google</span></button><p class="orl"><span>or with email</span></p>
   <div class="f"><label for="gEm">Email</label><input type="email" id="gEm" autocomplete="email"></div><div class="f"><label for="gPw">Password</label><input type="password" id="gPw" autocomplete="current-password"></div>
-  <div class="row"><button class="btn" data-g="in">Sign in</button></div>`):''}<p class="note" id="gErr" role="alert"></p><p class="note"><a href="./">Go to the customer app</a></p></div>`);
- $('sheetRoot').onclick=async e=>{const b=e.target.closest('[data-g]');if(!b)return;b.disabled=true;let r=null;
-  if(b.dataset.g==='google')r=await AU.google();else if(b.dataset.g==='in')r=await AU.signIn($('gEm').value.trim(),$('gPw').value);else r=await AU.signOut();
+  <div class="row"><button class="btn" data-g="in">Sign in</button><button class="btn ghost" data-g="up">Create account</button></div>`}<p class="note" id="gErr" role="alert"></p><p class="note"><a href="./">Go to the customer app</a></p></div>`);
+ $('sheetRoot').onclick=async e=>{const b=e.target.closest('[data-g]');if(!b)return;b.disabled=true;let r=null;const g=b.dataset.g;
+  if(g==='google')r=await AU.google();else if(g==='in')r=await AU.signIn($('gEm').value.trim(),$('gPw').value);else if(g==='up')r=await AU.signUp($('gEm').value.trim(),$('gPw').value);
+  else if(g==='verify'){r=await AU.verify();if(!r){b.disabled=false;$('gErr').textContent='Sent. Check your inbox (and spam), tap the link, then tap “I confirmed it”.';return}}
+  else if(g==='check')r=await AU.refresh();else r=await AU.signOut();
   if(r){b.disabled=false;$('gErr').textContent=T2.en.err[r]||T2.en.err.other}else location.reload()}}
 
 /* start */

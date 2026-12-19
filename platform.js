@@ -22,7 +22,9 @@
   signIn:wrap((e,p)=>auth.signInWithEmailAndPassword(e,p)),
   signUp:wrap((e,p)=>auth.createUserWithEmailAndPassword(e,p)),
   reset:wrap(e=>auth.sendPasswordResetEmail(e)),
-  signOut:wrap(()=>auth.signOut())
+  signOut:wrap(()=>auth.signOut()),
+  verify:wrap(()=>auth.currentUser.sendEmailVerification()),
+  refresh:wrap(async()=>{await auth.currentUser.reload();await auth.currentUser.getIdToken(true)})
  };
 
  // admin = someone the security rules let read the clients list
