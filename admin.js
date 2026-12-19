@@ -15,8 +15,8 @@ const v=id=>($(id)?.value||'').trim();
 renderAdmin=function(force){if(!A.on)return;if(A.dirty&&!force)return;
  const w=$('admWrap');
  if(!db){w.innerHTML='<div class="adm"><h1>Admin</h1><p class="lead">The database can’t be reached in this view. Check firebase-config.js and your internet connection.</p></div>';return}
- const nq=A.quotes.filter(q=>q.st!=='done').length;
- const tabs=[['quotes','Quotes'+(nq?' ('+nq+')':'')],['products','Catalogue'],['cats','Categories'],['news','Announcement'],['prices','Prices & settings'],['customers','Customers'],['clients','Client records']];
+ const nq=A.quotes.filter(q=>q.st!=='done').length,nl=A.quotes.filter(late).length;
+ const tabs=[['quotes','Quotes'+(nq?' ('+nq+')':'')+(nl?' · '+nl+' waiting':'')],['products','Catalogue'],['cats','Categories'],['news','Announcement'],['prices','Prices & settings'],['customers','Customers'],['clients','Client records']];
  let h=`<div class="adm"><div class="row" style="justify-content:space-between;align-items:center;margin:0"><h1 style="margin:0">Back office</h1><button class="btn ghost sm" data-qout="1">Sign out</button></div><p class="note">Only admin accounts can open this page or change data. Customers use the app at the main address and never see this page.</p>
  <div class="atabs">${tabs.map(([k,l])=>`<button class="chip" data-at="${k}" aria-pressed="${A.tab===k}">${l}</button>`).join('')}</div><p class="amsg" id="amsg">${esc(A.msg)}</p>`;
  if(A.tab==='quotes')h+=quoteTab();else if(A.tab==='customers')h+=custTab();else if(A.tab==='products')h+=prodTab();else if(A.tab==='cats')h+=catTab();else if(A.tab==='news')h+=newsTab();else if(A.tab==='prices')h+=priceTab();else h+=clientTab();
@@ -36,12 +36,15 @@ function prodForm(p){const f=(id,l,val,type='text',x='')=>`<label>${l}<input id=
  return`<div class="form" data-form="p"><div class="g2">${f('fNe','Name (English)',p.n.en)}${f('fNn','Name (Nederlands)',p.n.nl)}${f('fNp','Name (Papiamentu)',p.n.pap)}</div>
  <div class="g2"><label>Category<select id="fC">${Object.entries(MAINS).map(([mk,mv])=>`<optgroup label="${esc(mv.en)}">${CATS.filter(c=>c.main===mk&&c.id!=='tech').map(c=>`<option value="${esc(c.id)}"${p.c===c.id?' selected':''}>${esc(cn(c))}</option>`).join('')}</optgroup>`).join('')}</select></label>${f('fP','Price (USD)',p.p,'number','min="0" step="0.01" inputmode="decimal"')}${f('fO','Old price, shown crossed out (optional)',p.o||'','number','min="0" step="0.01" inputmode="decimal"')}</div>
  <div class="g2">${f('fDe','Short description (EN)',p.d.en)}${f('fDn','Short description (NL)',p.d.nl)}${f('fDp','Short description (PAP)',p.d.pap)}</div>
+ <div class="g2"><label class="chk"><input type="checkbox" id="fAcc"${isAcc(p)?' checked':''}> Accessory (no installation needed, e.g. memory card)</label></div>
+ <div class="sugpick"><p class="note"><b>Suggest with this product</b> (“Often added with …” after a customer adds it)</p>${P.filter(x=>x.id!==p.id&&x.id!=='hrc').map(x=>`<label class="chk"><input type="checkbox" data-sugp value="${esc(x.id)}"${sugOf(p).includes(x.id)?' checked':''}> ${esc(nm(x))}</label>`).join('')}</div>
  <div class="g2"><label class="chk"><input type="checkbox" id="fS"${p.so?' checked':''}> Sold out</label><label>Photo<input type="file" id="fI" accept="image/*"></label><img id="fPrev" alt="" src="${esc(A.img||pic(p))}" style="width:72px;height:72px;border-radius:10px;object-fit:cover;background:#fff"></div>
  <div class="row"><button class="btn" data-ps="${esc(p.id)}">Save</button><button class="btn ghost" data-cancel="1">Cancel</button>${p.id?`<button class="btn red" data-pd="${esc(p.id)}">${A.conf===p.id?'Tap again to delete':'Delete'}</button>`:''}</div></div>`}
 function priceTab(){const f=(k,l,x='step="0.01" min="0" inputmode="decimal"')=>`<label>${l}<input id="c_${k}" type="number" value="${esc(CFG[k])}" ${x}></label>`;
  return`<div class="step pform"><h2>Service tiers (1.5 h included)</h2><div class="g2">${f('basic','Basic (USD)')}${f('standard','Standard (USD)')}${f('pro','Pro, from (USD)')}</div>
  <h2 style="margin-top:18px">Extras and discount</h2><div class="g2">${f('extra','Extra time per 30 min (USD)')}${f('diag','Check fee, equipment not bought here (USD)')}${f('disc','Loyalty discount on service (%)','step="0.001" min="0" max="100"')}</div>
  <h2 style="margin-top:18px">Quote settings</h2><div class="g2"><label>WhatsApp number (digits, with 599)<input id="c_wa" type="tel" value="${esc(CFG.wa)}"></label>${f('valid','Quote valid (days)','step="1" min="1"')}</div>
+ <h2 style="margin-top:18px">Quantity discount on products</h2><div class="g2">${f('qdMin','From how many products','step="1" min="2"')}${f('qdPct','Discount (%) — 0 = off','step="0.5" min="0" max="50"')}</div>
  <p class="note">A discount of 33.333% shows as “1/3” to customers.</p>${smAdmin()}${rtAdmin()}${coAdmin()}<div class="row"><button class="btn" id="cSave">Save prices & settings</button></div></div>`}
 // ---- retainer balance assistant ----
 const AIDS=()=>AREAS.map(a=>a[0]);
@@ -119,10 +122,10 @@ function clientForm(c){return`<div class="form"><div class="g2"><label>Name<inpu
 const slug=s=>(s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||'item')+'-'+Math.random().toString(36).slice(2,6);
 async function saveProduct(id){const ne=v('fNe');if(!ne)return say('Give it an English name first.');const price=parseFloat(v('fP'));if(!(price>=0))return say('Enter a price.');
  const old=byId(id);const nid=id||slug(ne);
- const doc={n:{en:ne,nl:v('fNn'),pap:v('fNp')},d:{en:v('fDe'),nl:v('fDn'),pap:v('fDp')},c:v('fC'),p:price,o:parseFloat(v('fO'))||null,so:$('fS').checked,img:old?.img||null,imgData:A.img||old?.imgData||null,ord:old?.ord??Date.now()};
+ const doc={n:{en:ne,nl:v('fNn'),pap:v('fNp')},d:{en:v('fDe'),nl:v('fDn'),pap:v('fDp')},c:v('fC'),p:price,o:parseFloat(v('fO'))||null,so:$('fS').checked,acc:$('fAcc').checked,sug:[...document.querySelectorAll('[data-sugp]:checked')].map(x=>x.value),img:old?.img||null,imgData:A.img||old?.imgData||null,ord:old?.ord??Date.now()};
  if(dbEmpty&&!id){/* first edit on an empty catalogue: keep the built-ins */}
  try{say('Saving…');await db.doc('products/'+nid).set(doc);A.edit=null;A.img=null;A.dirty=false;say('Saved “'+ne+'”.');renderAdmin(true)}catch(e){say('Could not save: '+(e.code||'error'))}}
-async function saveCfg(){const n={};for(const k of['basic','standard','pro','extra','diag','disc','valid']){const x=parseFloat(v('c_'+k));if(!(x>=0))return say('Check the value for '+k+'.');n[k]=x}
+async function saveCfg(){const n={};for(const k of['basic','standard','pro','extra','diag','disc','valid','qdMin','qdPct']){const x=parseFloat(v('c_'+k));if(!(x>=0))return say('Check the value for '+k+'.');n[k]=x}
  const rr=readRt();if(rr.err)return say(rr.err);const w=weakest(rr.rt);if(w.inc<=0){$('balMsg').textContent='Not saved: adding '+ANAME[w.add]+' would not raise the price. Tap “Auto-fix discounts”, then save.';return say('Not saved — the retainer rule is broken. See the balance assistant.')}n.rt=rr.rt;const ss=readSm();if(ss.err)return say(ss.err);const sc=smChecks(ss.sm,rr.rt);if(sc.P.length){$('smMsg').textContent='Not saved: '+sc.P[0];return say('Not saved — the small business model breaks a rule. See its check.')}n.sm=ss.sm;
  n.co={consultant:v('co_consultant'),kvk:v('co_kvk'),email:v('co_email'),bank:v('co_bank'),notice:parseInt(v('co_notice'),10)||14,payDay:Math.min(31,Math.max(1,parseInt(v('co_payDay'),10)||20)),advDays:parseInt(v('co_advDays'),10)||10};
  n.wa=v('c_wa').replace(/\D/g,'');if(n.wa.length<10)return say('Enter the WhatsApp number with 599.');
@@ -252,12 +255,12 @@ function quoteTab(){const L=A.quotes.filter(q=>A.qf==='all'||(A.qf==='new'?q.st!
   <p class="note">Every quote a customer downloads or sends on WhatsApp lands here, from guests and from account holders.</p>`;
  if(!L.length)return h+`<p class="empty">${A.quotes.length?'Nothing in this list.':'No quotes yet. They appear here as soon as a customer downloads or sends one.'}</p>`;
  return h+L.map(q=>{const dt=q.ts&&q.ts.toDate?q.ts.toDate():null;const ph=String(q.phone||'').replace(/\D/g,'');
-  return`<div class="card qcard${q.st==='done'?' done':''}"><div class="qh"><div><b>${esc(q.name||'—')}</b>${q.org?` · ${esc(q.org)}${q.pos?' ('+esc(q.pos)+')':''}`:''}
+  const lt=late(q);return`<div class="card qcard${q.st==='done'?' done':''}${lt?' late':''}">${lt?`<div class="lateb">Waiting ${lt} days, follow up</div>`:''}<div class="qh"><div><b>${esc(q.name||'—')}</b>${q.org?` · ${esc(q.org)}${q.pos?' ('+esc(q.pos)+')':''}`:''}
    <div class="note">${esc(q.qno||'')} · ${dt?esc(dt.toLocaleString()):''} · ${q.via==='pdf'?'downloaded PDF':'sent on WhatsApp'} · ${q.uid?'account'+(q.email?' '+esc(q.email):''):'guest'} · ${esc(String(q.lang||'en').toUpperCase())}</div></div>
    <div class="qt">${q.total?esc(usd(q.total)):''}${q.total&&q.monthly?'<br>':''}${q.monthly?esc(usd(q.monthly))+'<small> /month</small>':''}</div></div>
    <ul class="ql">${(q.lines||[]).map(l=>`<li><span>${esc(l.t)}</span><span>${esc(usd(l.v))}${l.m?' /mo':''}</span></li>`).join('')}</ul>
    ${q.prob?`<p class="note" style="font-style:italic">“${esc(q.prob)}”</p>`:''}
-   <div class="row" style="margin:8px 0 0">${ph?`<a class="btn sm" href="https://wa.me/${ph}" target="_blank" rel="noopener">WhatsApp ${esc(q.phone)}</a>`:''}
+   <div class="row" style="margin:8px 0 0">${ph?`<a class="btn sm" href="https://wa.me/${ph}${lt?'?text='+encodeURIComponent(followMsg(q)):''}" target="_blank" rel="noopener">${lt?'Send follow-up':'WhatsApp '+esc(q.phone)}</a>`:''}
     <button class="btn ghost sm" data-qpdf="${esc(q.id)}">View PDF</button><button class="btn ghost sm" data-qst="${esc(q.id)}">${q.st==='done'?'Mark as to handle':'Mark as handled'}</button>
     <button class="btn ghost sm" data-qdel="${esc(q.id)}">${A.qdel===q.id?'Tap again to delete':'Delete'}</button></div></div>`}).join('')}
 $('admin').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
@@ -289,3 +292,10 @@ function custTab(){const M=new Map();const ms=q=>q.ts&&q.ts.toDate?q.ts.toDate()
   <div class="note">${c.n?c.n+' quote'+(c.n>1?'s':'')+' · last '+esc(new Date(c.last).toLocaleDateString()):'No quotes yet'}</div></div>
   <div class="qt">${c.lastQ?esc(usd(c.lastQ.total||c.lastQ.monthly||0)):''}</div></div>
   <div class="row" style="margin:8px 0 0">${ph?`<a class="btn sm" href="https://wa.me/${ph}" target="_blank" rel="noopener">WhatsApp</a>`:''}${c.lastQ?`<button class="btn ghost sm" data-qpdf="${esc(c.lastQ.id)}">View last quote</button>`:''}</div></div>`}).join('')}
+
+/* ---------- follow-up reminders ---------- */
+function late(q){if(q.st==='done')return 0;const t=q.ts&&q.ts.toDate?q.ts.toDate().getTime():0;if(!t)return 0;const d=Math.floor((Date.now()-t)/864e5);return d>=2?d:0}
+function followMsg(q){const first=String(q.name||'').trim().split(/\s+/)[0]||'';const amt=q.total?usd(q.total):q.monthly?usd(q.monthly)+' / month':'';
+ return{nl:`Hoi ${first}, met Sabino Solutions. We sturen even een berichtje over je offerte ${q.qno}${amt?' ('+amt+')':''}. Heb je nog vragen, of zullen we een afspraak plannen?`,
+  pap:`Halo ${first}, aki ta Sabino Solutions. Nos ta manda un mensahe tokante bo oferta ${q.qno}${amt?' ('+amt+')':''}. Bo tin pregunta, òf nos ta plania un sita?`}[q.lang]||
+  `Hi ${first}, this is Sabino Solutions about your quote ${q.qno}${amt?' ('+amt+')':''}. Do you have any questions, or shall we plan the work?`}
