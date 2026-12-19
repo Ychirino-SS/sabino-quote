@@ -1,0 +1,41 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ADMINS: put the email address(es) you sign in with on the admin page here.
+    // Sign in to the admin page with Google using this address.
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in ['YOUR-EMAIL@EXAMPLE.COM'];
+    }
+
+    // Catalogue, categories, prices, announcement: everyone reads, only admins change.
+    match /products/{id}  { allow read: if true; allow write: if isAdmin(); }
+    match /config/{id}    { allow read: if true; allow write: if isAdmin(); }
+
+    // Loyalty list: the app can check one number at a time, but nobody can list it.
+    match /loyal/{id}     { allow get: if true; allow list, write: if isAdmin(); }
+
+    // Your client records: admins only.
+    match /clients/{id}   { allow read, write: if isAdmin(); }
+
+    // Each customer's saved profile: only that customer (and admins).
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+      allow read: if isAdmin();
+    }
+
+    // Quotes: anyone (guest or account) can send one; customers see their own; admins see and manage all.
+    match /quotes/{id} {
+      allow create: if request.resource.data.st == 'new'
+        && request.resource.data.lines is list && request.resource.data.lines.size() <= 50
+        && request.resource.data.name is string && request.resource.data.name.size() <= 120
+        && (request.resource.data.uid == null
+            || (request.auth != null && request.resource.data.uid == request.auth.uid));
+      allow read: if isAdmin()
+        || (request.auth != null && resource.data.uid == request.auth.uid);
+      allow update, delete: if isAdmin();
+    }
+  }
+}
