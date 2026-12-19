@@ -258,10 +258,11 @@ function quoteTab(){const L=A.quotes.filter(q=>A.qf==='all'||(A.qf==='new'?q.st!
    <ul class="ql">${(q.lines||[]).map(l=>`<li><span>${esc(l.t)}</span><span>${esc(usd(l.v))}${l.m?' /mo':''}</span></li>`).join('')}</ul>
    ${q.prob?`<p class="note" style="font-style:italic">“${esc(q.prob)}”</p>`:''}
    <div class="row" style="margin:8px 0 0">${ph?`<a class="btn sm" href="https://wa.me/${ph}" target="_blank" rel="noopener">WhatsApp ${esc(q.phone)}</a>`:''}
-    <button class="btn ghost sm" data-qst="${esc(q.id)}">${q.st==='done'?'Mark as to handle':'Mark as handled'}</button>
+    <button class="btn ghost sm" data-qpdf="${esc(q.id)}">View PDF</button><button class="btn ghost sm" data-qst="${esc(q.id)}">${q.st==='done'?'Mark as to handle':'Mark as handled'}</button>
     <button class="btn ghost sm" data-qdel="${esc(q.id)}">${A.qdel===q.id?'Tap again to delete':'Delete'}</button></div></div>`}).join('')}
 $('admin').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
  if(d.qf){A.qf=d.qf;return renderAdmin(true)}
+ if(d.qpdf){const q=A.quotes.find(x=>x.id===d.qpdf);if(q)openPreview(asQ(q),{});return}
  if(d.qnot){Notification.requestPermission().then(()=>renderAdmin(true));return}
  if(d.qout){await window.SS_AUTH.signOut();location.href='./';return}
  if(d.qst){const q=A.quotes.find(x=>x.id===d.qst);if(!q)return;try{await db.doc('quotes/'+q.id).update({st:q.st==='done'?'new':'done'})}catch(x){say('Could not update: '+(x.code||'error'))}return}

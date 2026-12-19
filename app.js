@@ -240,23 +240,33 @@ function agreementPages(d){const C=CFG.co,R=S.rt;const rp=retPrice(R.areas,R.hou
   ()=>{y+=4;teal(y,182);y+=7;if(!dry){d.setFont('helvetica','normal');d.setFontSize(10);d.text([C.consultant+', Consultant','Sabino Solutions','','Date: ________________','Signature: ________________'],14,y);d.text([(S.name.trim()||'[Name]')+', '+(pos||'[Position]'),client,'','Date: ________________','Signature: ________________'],110,y)}y+=26}];
  head();for(const f of blocks)block(f)}
 let downloads=null;cuse('downloads').then(d=>{downloads=d});
-$('pdf').onclick=async()=>{const msg=$('pdfMsg');if(!S.name.trim()||S.phone.replace(/\D/g,'').length<7){msg.textContent=t('fill');return}
- const{L,total,from,monthly}=calc();const{jsPDF}=window.jspdf||{};if(!jsPDF||!downloads){msg.textContent=t('pdfNo');return}
- const d=new jsPDF({unit:'mm',format:'a4'});d.setFillColor(17,20,22);d.rect(0,0,210,34,'F');
- try{d.addImage(IMG.hr2,'JPEG',14,6,22,22)}catch(x){}
- d.setTextColor(255);d.setFont('helvetica','bold');d.setFontSize(18);d.text('SABINO SOLUTIONS',42,17);d.setFontSize(10);d.setFont('helvetica','normal');d.text('Bonaire · WhatsApp +'+String(CFG.wa).replace(/\D/g,''),42,24);
- d.setTextColor(17);d.setFont('helvetica','bold');d.setFontSize(16);d.text(t('quote')+' '+qno,14,48);
- d.setFont('helvetica','normal');d.setFontSize(10);d.text(new Date().toLocaleDateString(S.lang==='en'?'en-GB':'nl-NL'),196,48,{align:'right'});
- d.text(t('name')+': '+S.name,14,56);d.text(t('phone')+': '+S.phone,14,62);
- let y=74;d.setDrawColor(17,163,168);d.setLineWidth(.6);d.line(14,y-5,196,y-5);
- for(const l of L){const lines=d.splitTextToSize(l.t+(l.sub?' — '+l.sub:''),140);d.text(lines,14,y);d.setFont('helvetica','bold');d.text((l.v<0?'-'+usd(-l.v):usd(l.v))+(l.monthly?' / '+t('rtMonth'):''),196,y,{align:'right'});d.setFont('helvetica','normal');y+=lines.length*5+3}
- d.line(14,y,196,y);y+=9;d.setFont('helvetica','bold');d.setFontSize(14);d.text(t('total'),14,y);d.text((from?t('from')+' ':'')+usd(total),196,y,{align:'right'});if(monthly){y+=8;d.text(t('monthly'),14,y);d.text(usd(monthly),196,y,{align:'right'})}
- y+=12;d.setFont('helvetica','normal');d.setFontSize(9);d.setTextColor(90);
- for(const x of[...(techActive()?t('terms'):[t('terms')[4]]),...(monthly?[...t('rtTerms'),t('rtRev')]:[])]){const ls=d.splitTextToSize('• '+x,182);d.text(ls,14,y);y+=ls.length*4.5+1}
- if(S.mode==='problem'&&$('prob').value.trim()){y+=4;const ls=d.splitTextToSize('“'+$('prob').value.trim().slice(0,400)+'”',182);d.text(ls,14,y)}
- if(monthly)agreementPages(d);
- letterFoot(d);
- try{await downloads.save({filename:qno+'.pdf',data:d.output('blob')});msg.textContent=t('pdfOk')}catch(x){msg.textContent=t('pdfNo')}};
+/* quote snapshot -> PDF (used for download, preview and saved quotes) */
+function currentSnap(){const{L,total,from,monthly}=calc();
+ return{qno,when:Date.now(),name:S.name.trim(),phone:S.phone.trim(),org:S.org||'',pos:S.pos||'',lang:S.lang,
+  lines:L.filter(l=>l.v!=null).map(l=>({t:String(l.t),v:+l.v||0,sub:l.sub?String(l.sub):'',m:!!l.monthly})),total:+total||0,from:!!from,monthly:+monthly||0,
+  terms:[...(techActive()?t('terms'):[t('terms')[4]]),...(monthly?[...t('rtTerms'),t('rtRev')]:[])].map(String),
+  prob:S.mode==='problem'?$('prob').value.trim().slice(0,400):'',rt:monthly?JSON.parse(JSON.stringify(S.rt)):null}}
+function buildPdf(Q){const{jsPDF}=window.jspdf||{};if(!jsPDF)return null;
+ const keep={lang:S.lang,rt:S.rt,name:S.name,phone:S.phone,org:S.org,pos:S.pos};
+ if(T[Q.lang])S.lang=Q.lang;if(Q.rt)S.rt=Q.rt;S.name=Q.name||'';S.phone=Q.phone||'';S.org=Q.org||'';S.pos=Q.pos||'';
+ try{const d=new jsPDF({unit:'mm',format:'a4'});d.setFillColor(17,20,22);d.rect(0,0,210,34,'F');
+  try{d.addImage(IMG.hr2,'JPEG',14,6,22,22)}catch(x){}
+  d.setTextColor(255);d.setFont('helvetica','bold');d.setFontSize(18);d.text('SABINO SOLUTIONS',42,17);d.setFontSize(10);d.setFont('helvetica','normal');d.text('Bonaire · WhatsApp +'+String(CFG.wa).replace(/\D/g,''),42,24);
+  d.setTextColor(17);d.setFont('helvetica','bold');d.setFontSize(16);d.text(t('quote')+' '+Q.qno,14,48);
+  d.setFont('helvetica','normal');d.setFontSize(10);d.text(new Date(Q.when||Date.now()).toLocaleDateString(S.lang==='en'?'en-GB':'nl-NL'),196,48,{align:'right'});
+  d.text(t('name')+': '+(Q.name||''),14,56);d.text(t('phone')+': '+(Q.phone||''),14,62);
+  let y=74;d.setDrawColor(17,163,168);d.setLineWidth(.6);d.line(14,y-5,196,y-5);
+  for(const l of Q.lines||[]){const lines=d.splitTextToSize(l.t+(l.sub?' — '+l.sub:''),140);d.text(lines,14,y);d.setFont('helvetica','bold');d.text((l.v<0?'-'+usd(-l.v):usd(l.v))+(l.m?' / '+t('rtMonth'):''),196,y,{align:'right'});d.setFont('helvetica','normal');y+=lines.length*5+3}
+  d.line(14,y,196,y);y+=9;d.setFont('helvetica','bold');d.setFontSize(14);d.text(t('total'),14,y);d.text((Q.from?t('from')+' ':'')+usd(Q.total||0),196,y,{align:'right'});if(Q.monthly){y+=8;d.text(t('monthly'),14,y);d.text(usd(Q.monthly),196,y,{align:'right'})}
+  y+=12;d.setFont('helvetica','normal');d.setFontSize(9);d.setTextColor(90);
+  for(const x of Q.terms||[]){const ls=d.splitTextToSize('• '+x,182);d.text(ls,14,y);y+=ls.length*4.5+1}
+  if(Q.prob){y+=4;const ls=d.splitTextToSize('“'+Q.prob+'”',182);d.text(ls,14,y)}
+  if(Q.monthly&&Q.rt)agreementPages(d);
+  letterFoot(d);return d}
+ finally{Object.assign(S,keep)}}
+function quoteReady(){if(!S.name.trim()||S.phone.replace(/\D/g,'').length<7){$('pdfMsg').textContent=t('fill');return false}return true}
+async function savePdf(Q){const d=buildPdf(Q);if(!d||!downloads)return t('pdfNo');try{await downloads.save({filename:Q.qno+'.pdf',data:d.output('blob')});return t('pdfOk')}catch(x){return t('pdfNo')}}
+$('pdf').onclick=async()=>{if(!quoteReady())return;$('pdfMsg').textContent=await savePdf(currentSnap())};
 // ---------- data (db) ----------
 let db=null,dbEmpty=false;
 const sortP=a=>a.sort((x,y)=>(x.ord||0)-(y.ord||0));
@@ -273,7 +283,7 @@ cuse('db').then(d=>{db=d;if(!d)return;
 });
 // ---------- customer app: onboarding, profile, updates ----------
 const T2={
-en:{accT:'Your account',accL:'Sign in to keep your details and quotes on any device.',google:'Continue with Google',or:'or with email',email:'Email',pass:'Password',signIn:'Sign in',signUp:'Create account',forgot:'Forgot password?',resetSent:'We sent a reset link to {e}.',noAcc:'Continue without an account',signedAs:'Signed in as {e}',signOut:'Sign out',saveAll:'Sign in to keep your details on all your devices',myQ:'My quotes',myQEmpty:'No saved quotes yet. A quote is saved when you download it or send it on WhatsApp.',qSent:'Sabino Solutions received your quote.',aboutLa:'We use this to fill in your quotes.',err:{'bad-email':'Check the email address.',wrong:'The email or password is not right.',exists:'There is already an account with this email. Sign in instead.',weak:'Use a password of at least 6 characters.',busy:'Too many tries. Wait a moment and try again.',offline:'No internet connection.',closed:'Sign-in was cancelled.',other:'That didn’t work. Please try again.'},hi:'Hi {name}, what can we do for you?',hiG:'What can we do for you?',onbT:'Welcome to Sabino Solutions',onbL:'HR support, installation and repair, and smart devices on Bonaire. Get a clear price in a minute.',
+en:{preview:'Preview quote',dlPdf:'Download PDF',prevLoad:'Preparing preview…',prevFail:'The preview could not load. You can still download the PDF.',accT:'Your account',accL:'Sign in to keep your details and quotes on any device.',google:'Continue with Google',or:'or with email',email:'Email',pass:'Password',signIn:'Sign in',signUp:'Create account',forgot:'Forgot password?',resetSent:'We sent a reset link to {e}.',noAcc:'Continue without an account',signedAs:'Signed in as {e}',signOut:'Sign out',saveAll:'Sign in to keep your details on all your devices',myQ:'My quotes',myQEmpty:'No saved quotes yet. A quote is saved when you download it or send it on WhatsApp.',qSent:'Sabino Solutions received your quote.',aboutLa:'We use this to fill in your quotes.',err:{'bad-email':'Check the email address.',wrong:'The email or password is not right.',exists:'There is already an account with this email. Sign in instead.',weak:'Use a password of at least 6 characters.',busy:'Too many tries. Wait a moment and try again.',offline:'No internet connection.',closed:'Sign-in was cancelled.',other:'That didn’t work. Please try again.'},hi:'Hi {name}, what can we do for you?',hiG:'What can we do for you?',onbT:'Welcome to Sabino Solutions',onbL:'HR support, installation and repair, and smart devices on Bonaire. Get a clear price in a minute.',
  how:['Tell us what you need, or browse the catalogue','Watch your quote fill in as you choose','Download it as a PDF or send it to us on WhatsApp'],
  start:'Get started',guest:'Continue as guest',aboutT:'About you',aboutL:'We use this to fill in your quotes. It stays on this device.',forWho:'Who is the quote for?',forO:['Myself','A business or organisation'],
  emp:'Number of employees',intT:'What are you interested in?',intL:'We’ll open the right place for you and tell you when there’s something new.',intO:['HR and CV help','Installation and repair','Products and devices'],
@@ -281,7 +291,7 @@ en:{accT:'Your account',accL:'Sign in to keep your details and quotes on any dev
  upT:'Updates',upEmpty:'Nothing new since your last visit.',upFirst:'You’ll see new products, price drops and items back in stock here.',markRead:'Mark all as read',close:'Close',
  evNew:'New',evBack:'Back in stock',evDrop:'Price drop',evOut:'Sold out — in your quote',evNews:'From Sabino Solutions',nowWas:'now {p}, was {o}',view:'View',viewQuote:'View quote',
  liveBack:'{n} is back in stock',liveNew:'New in the catalogue: {n}',liveOut:'{n} just sold out and was removed from your quote',needName:'Add your name to continue.'},
-nl:{accT:'Je account',accL:'Log in om je gegevens en offertes op elk apparaat te bewaren.',google:'Doorgaan met Google',or:'of met e-mail',email:'E-mail',pass:'Wachtwoord',signIn:'Inloggen',signUp:'Account maken',forgot:'Wachtwoord vergeten?',resetSent:'We hebben een herstellink gestuurd naar {e}.',noAcc:'Doorgaan zonder account',signedAs:'Ingelogd als {e}',signOut:'Uitloggen',saveAll:'Log in om je gegevens op al je apparaten te bewaren',myQ:'Mijn offertes',myQEmpty:'Nog geen opgeslagen offertes. Een offerte wordt bewaard als je hem downloadt of via WhatsApp stuurt.',qSent:'Sabino Solutions heeft je offerte ontvangen.',aboutLa:'Hiermee vullen we je offertes in.',err:{'bad-email':'Controleer het e-mailadres.',wrong:'E-mail of wachtwoord klopt niet.',exists:'Er is al een account met dit e-mailadres. Log in.',weak:'Gebruik een wachtwoord van minstens 6 tekens.',busy:'Te veel pogingen. Wacht even en probeer opnieuw.',offline:'Geen internetverbinding.',closed:'Inloggen is geannuleerd.',other:'Dat lukte niet. Probeer het opnieuw.'},hi:'Hoi {name}, wat kunnen we voor je doen?',hiG:'Wat kunnen we voor je doen?',onbT:'Welkom bij Sabino Solutions',onbL:'HR-ondersteuning, installatie en reparatie, en slimme apparaten op Bonaire. Binnen een minuut een duidelijke prijs.',
+nl:{preview:'Bekijk offerte',dlPdf:'Download pdf',prevLoad:'Voorbeeld wordt gemaakt…',prevFail:'Het voorbeeld kon niet laden. Je kunt de pdf wel downloaden.',accT:'Je account',accL:'Log in om je gegevens en offertes op elk apparaat te bewaren.',google:'Doorgaan met Google',or:'of met e-mail',email:'E-mail',pass:'Wachtwoord',signIn:'Inloggen',signUp:'Account maken',forgot:'Wachtwoord vergeten?',resetSent:'We hebben een herstellink gestuurd naar {e}.',noAcc:'Doorgaan zonder account',signedAs:'Ingelogd als {e}',signOut:'Uitloggen',saveAll:'Log in om je gegevens op al je apparaten te bewaren',myQ:'Mijn offertes',myQEmpty:'Nog geen opgeslagen offertes. Een offerte wordt bewaard als je hem downloadt of via WhatsApp stuurt.',qSent:'Sabino Solutions heeft je offerte ontvangen.',aboutLa:'Hiermee vullen we je offertes in.',err:{'bad-email':'Controleer het e-mailadres.',wrong:'E-mail of wachtwoord klopt niet.',exists:'Er is al een account met dit e-mailadres. Log in.',weak:'Gebruik een wachtwoord van minstens 6 tekens.',busy:'Te veel pogingen. Wacht even en probeer opnieuw.',offline:'Geen internetverbinding.',closed:'Inloggen is geannuleerd.',other:'Dat lukte niet. Probeer het opnieuw.'},hi:'Hoi {name}, wat kunnen we voor je doen?',hiG:'Wat kunnen we voor je doen?',onbT:'Welkom bij Sabino Solutions',onbL:'HR-ondersteuning, installatie en reparatie, en slimme apparaten op Bonaire. Binnen een minuut een duidelijke prijs.',
  how:['Vertel wat je nodig hebt, of bekijk de catalogus','Zie je offerte groeien terwijl je kiest','Download hem als pdf of stuur hem via WhatsApp'],
  start:'Aan de slag',guest:'Doorgaan als gast',aboutT:'Over jou',aboutL:'Hiermee vullen we je offertes in. Het blijft op dit apparaat.',forWho:'Voor wie is de offerte?',forO:['Voor mezelf','Voor een bedrijf of organisatie'],
  emp:'Aantal medewerkers',intT:'Waar ben je in geïnteresseerd?',intL:'We openen de juiste plek en laten je weten als er iets nieuws is.',intO:['HR- en cv-hulp','Installatie en reparatie','Producten en apparaten'],
@@ -289,7 +299,7 @@ nl:{accT:'Je account',accL:'Log in om je gegevens en offertes op elk apparaat te
  upT:'Updates',upEmpty:'Niets nieuws sinds je laatste bezoek.',upFirst:'Hier zie je nieuwe producten, prijsverlagingen en weer leverbare artikelen.',markRead:'Alles gelezen',close:'Sluiten',
  evNew:'Nieuw',evBack:'Weer leverbaar',evDrop:'Prijsverlaging',evOut:'Uitverkocht — in je offerte',evNews:'Van Sabino Solutions',nowWas:'nu {p}, was {o}',view:'Bekijk',viewQuote:'Bekijk offerte',
  liveBack:'{n} is weer leverbaar',liveNew:'Nieuw in de catalogus: {n}',liveOut:'{n} is net uitverkocht en uit je offerte gehaald',needName:'Vul je naam in om verder te gaan.'},
-pap:{accT:'Bo kuenta',accL:'Drenta pa warda bo datonan i ofertanan riba kualke aparato.',google:'Sigui ku Google',or:'òf ku email',email:'Email',pass:'Kontraseña',signIn:'Drenta',signUp:'Traha kuenta',forgot:'Lubidá bo kontraseña?',resetSent:'Nos a manda un link pa {e}.',noAcc:'Sigui sin kuenta',signedAs:'Drentá komo {e}',signOut:'Sali',saveAll:'Drenta pa warda bo datonan riba tur bo aparatonan',myQ:'Mi ofertanan',myQEmpty:'Ainda no tin oferta wardá. Un oferta ta keda wardá ora bo download e òf manda e via WhatsApp.',qSent:'Sabino Solutions a risibí bo oferta.',aboutLa:'Nos ta usa esaki pa yena bo ofertanan.',err:{'bad-email':'Chèk e email.',wrong:'E email òf kontraseña no ta korekto.',exists:'Tin un kuenta kaba ku e email aki. Drenta.',weak:'Usa un kontraseña di por lo ménos 6 karakter.',busy:'Hopi purba. Warda un ratu i purba atrobe.',offline:'No tin konekshon ku internet.',closed:'Drenta a wòrdu kanselá.',other:'E no a bai bon. Purba atrobe.'},hi:'Halo {name}, kiko nos por hasi pa bo?',hiG:'Kiko nos por hasi pa bo?',onbT:'Bon biní na Sabino Solutions',onbL:'Sosten di HR, instalashon i drechamentu, i aparato inteligente na Boneiru. Haña un preis kla den un minüt.',
+pap:{preview:'Wak e oferta',dlPdf:'Download PDF',prevLoad:'Preparando e ehempel…',prevFail:'E ehempel no por a karga. Bo por download e PDF tòg.',accT:'Bo kuenta',accL:'Drenta pa warda bo datonan i ofertanan riba kualke aparato.',google:'Sigui ku Google',or:'òf ku email',email:'Email',pass:'Kontraseña',signIn:'Drenta',signUp:'Traha kuenta',forgot:'Lubidá bo kontraseña?',resetSent:'Nos a manda un link pa {e}.',noAcc:'Sigui sin kuenta',signedAs:'Drentá komo {e}',signOut:'Sali',saveAll:'Drenta pa warda bo datonan riba tur bo aparatonan',myQ:'Mi ofertanan',myQEmpty:'Ainda no tin oferta wardá. Un oferta ta keda wardá ora bo download e òf manda e via WhatsApp.',qSent:'Sabino Solutions a risibí bo oferta.',aboutLa:'Nos ta usa esaki pa yena bo ofertanan.',err:{'bad-email':'Chèk e email.',wrong:'E email òf kontraseña no ta korekto.',exists:'Tin un kuenta kaba ku e email aki. Drenta.',weak:'Usa un kontraseña di por lo ménos 6 karakter.',busy:'Hopi purba. Warda un ratu i purba atrobe.',offline:'No tin konekshon ku internet.',closed:'Drenta a wòrdu kanselá.',other:'E no a bai bon. Purba atrobe.'},hi:'Halo {name}, kiko nos por hasi pa bo?',hiG:'Kiko nos por hasi pa bo?',onbT:'Bon biní na Sabino Solutions',onbL:'Sosten di HR, instalashon i drechamentu, i aparato inteligente na Boneiru. Haña un preis kla den un minüt.',
  how:['Bisa nos kiko bo mester, òf wak e katálogo','Mira bo oferta yena miéntras bo ta skohe','Download e komo PDF òf manda e pa nos via WhatsApp'],
  start:'Kuminsá',guest:'Sigui komo bishitante',aboutT:'Tokante bo',aboutL:'Nos ta usa esaki pa yena bo ofertanan. E ta keda riba e aparato aki.',forWho:'Pa ken e oferta ta?',forO:['Pa mi mes','Pa un kompania òf organisashon'],
  emp:'Kantidat di empleado',intT:'Den kiko bo ta interesá?',intL:'Nos ta habri e lugá korekto i ta laga bo sa ora tin algu nobo.',intO:['Yudansa ku HR i CV','Instalashon i drechamentu','Produkto i aparato'],
@@ -407,23 +417,50 @@ function setLang(l){if(!T[l])return;S.lang=l;try{localStorage.setItem('ss_lang',
 
 /* quotes: saved for Sabino Solutions (and for the customer's account) when downloaded or sent */
 let lastSent='';
-function quoteDoc(via){const{L,total,monthly}=calc();const u=AU.user;
- return{qno,uid:u?u.uid:null,email:u&&u.email||null,name:S.name.trim().slice(0,120),phone:S.phone.trim().slice(0,40),org:(S.org||'').slice(0,120),pos:(S.pos||'').slice(0,120),
-  lang:S.lang,lines:L.filter(l=>l.v!=null).slice(0,50).map(l=>({t:String(l.t).slice(0,300),v:+l.v||0,m:!!l.monthly})),total:+total||0,monthly:+monthly||0,
-  prob:S.mode==='problem'?$('prob').value.trim().slice(0,600):'',via,st:'new',ts:firebase.firestore.FieldValue.serverTimestamp()}}
+function quoteDoc(via){const Q=currentSnap();const u=AU.user;const cut=(x,n)=>String(x||'').slice(0,n);
+ return{qno:Q.qno,uid:u?u.uid:null,email:u&&u.email||null,name:cut(Q.name,120),phone:cut(Q.phone,40),org:cut(Q.org,120),pos:cut(Q.pos,120),lang:Q.lang,
+  lines:Q.lines.slice(0,50).map(l=>({t:cut(l.t,300),v:l.v,sub:cut(l.sub,300),m:l.m})),total:Q.total,from:Q.from,monthly:Q.monthly,terms:Q.terms.slice(0,12).map(x=>cut(x,600)),
+  prob:cut(Q.prob,600),rt:Q.rt,via,st:'new',ts:firebase.firestore.FieldValue.serverTimestamp()}}
 async function sendQuote(via){if(!db||IS_ADMIN_PAGE)return;if(!S.name.trim()||S.phone.replace(/\D/g,'').length<7)return;
  const q=quoteDoc(via);const sig=JSON.stringify([q.name,q.phone,q.lines,q.total,q.monthly]);if(sig===lastSent)return;
  try{await db.collection('quotes').add(q);lastSent=sig;toast(t2('qSent'))}catch(e){console.warn(e)}}
 $('pdf').addEventListener('click',()=>sendQuote('pdf'));
 $('wa').addEventListener('click',()=>sendQuote('whatsapp'));
+let MYQ=[];
 async function openMyQuotes(){const u=AU.user;let L=[];
  sheet(`<div class="hd"><h2>${esc(t2('myQ'))}</h2></div><div class="bd"><p class="note">…</p></div>`);
- try{const sn=await db.collection('quotes').where('uid','==',u.uid).limit(50).get();L=sn.docs.map(x=>x.data()).sort((a,b)=>(b.ts?.seconds||0)-(a.ts?.seconds||0))}catch(e){console.warn(e)}
- const row=q=>`<div class="ev"><div style="flex:1"><div class="k">${esc(q.qno)} · ${q.ts?esc(new Date(q.ts.seconds*1000).toLocaleDateString()):''}</div>
+ try{const sn=await db.collection('quotes').where('uid','==',u.uid).limit(50).get();L=sn.docs.map(x=>x.data()).sort((a,b)=>(b.ts?.seconds||0)-(a.ts?.seconds||0))}catch(e){console.warn(e)}MYQ=L;
+ const row=(q,i)=>`<div class="ev"><div style="flex:1"><div class="k">${esc(q.qno)} · ${q.ts?esc(new Date(q.ts.seconds*1000).toLocaleDateString()):''}</div>
   ${q.lines.map(l=>`<div class="note">${esc(l.t)}: ${esc(usd(l.v))}${l.m?' '+esc(t('rtMonth')):''}</div>`).join('')}
-  <b>${q.total?esc(t('total'))+' '+esc(usd(q.total)):''}${q.total&&q.monthly?' + ':''}${q.monthly?esc(usd(q.monthly))+' '+esc(t('rtMonth')):''}</b></div></div>`;
+  <b>${q.total?esc(t('total'))+' '+esc(usd(q.total)):''}${q.total&&q.monthly?' + ':''}${q.monthly?esc(usd(q.monthly))+' '+esc(t('rtMonth')):''}</b><div class="row" style="margin:8px 0 0"><button class="btn ghost sm" data-pvq="${i}">${esc(t2('preview'))}</button></div></div></div>`;
  sheet(`<div class="hd"><h2>${esc(t2('myQ'))}</h2></div><div class="bd">${L.length?L.map(row).join(''):`<p class="note">${esc(t2('myQEmpty'))}</p>`}</div>
   <div class="ft"><button class="btn ghost" data-up="me">${esc(t2('back'))}</button><button class="btn" data-up="close">${esc(t2('close'))}</button></div>`)}
+
+/* quote preview: the real PDF, drawn as pages (works on phones too) */
+const asQ=q=>({...q,when:q.ts&&q.ts.seconds?q.ts.seconds*1000:(q.ts&&q.ts.toDate?q.ts.toDate().getTime():Date.now()),terms:q.terms||[],lines:(q.lines||[]).map(l=>({sub:'',...l}))});
+let PDFJS=null;
+function loadPdfjs(){if(PDFJS)return PDFJS;const B='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
+ PDFJS=new Promise((res,rej)=>{const sc=document.createElement('script');sc.src=B+'pdf.min.js';sc.onload=()=>{window.pdfjsLib.GlobalWorkerOptions.workerSrc=B+'pdf.worker.min.js';res(window.pdfjsLib)};sc.onerror=()=>{PDFJS=null;rej(new Error('pdfjs'))};document.head.appendChild(sc)});return PDFJS}
+const PV={};
+async function openPreview(Q,opt){PV.Q=Q;PV.opt=opt||{};
+ sheet(`<div class="hd"><h2>${esc(t('quote'))} ${esc(Q.qno)}</h2></div><div class="bd pvbd"><div id="pvPages"><p class="note">${esc(t2('prevLoad'))}</p></div><p class="note" id="pvMsg" role="status"></p></div>
+  <div class="ft"><button class="btn ghost" data-pv="back">${esc(PV.opt.back?t2('back'):t2('close'))}</button>${PV.opt.noDownload?'':`<button class="btn" data-pv="dl">${esc(t2('dlPdf'))}</button>`}</div>`);
+ $('sheetRoot').querySelector('.sheet').classList.add('wide');
+ const d=buildPdf(Q);const box=$('pvPages');if(!d){box.innerHTML=`<p class="note">${esc(t('pdfNo'))}</p>`;return}
+ try{const lib=await loadPdfjs();const doc=await lib.getDocument({data:d.output('arraybuffer')}).promise;if(PV.Q!==Q)return;box.innerHTML='';
+  const W=Math.max(280,box.clientWidth||320),dpr=Math.min(2,window.devicePixelRatio||1);
+  for(let n=1;n<=doc.numPages;n++){const pg=await doc.getPage(n);const v0=pg.getViewport({scale:1});const v=pg.getViewport({scale:W*dpr/v0.width});
+   const c=document.createElement('canvas');c.width=v.width;c.height=v.height;c.className='pvpage';c.setAttribute('aria-label',t('quote')+' '+Q.qno+' · '+n+'/'+doc.numPages);box.appendChild(c);
+   await pg.render({canvasContext:c.getContext('2d'),viewport:v}).promise;if(PV.Q!==Q)return}}
+ catch(e){console.warn(e);const url=d.output('bloburl');box.innerHTML=`<iframe class="pvframe" title="${esc(t('quote'))}" src="${url}"></iframe><p class="note">${esc(t2('prevFail'))}</p>`}}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-pv],[data-pvq],#prevBtn');if(!b)return;
+ if(b.id==='prevBtn')return openPreview(currentSnap(),{current:true});
+ if(b.dataset.pvq!==undefined){const q=MYQ[+b.dataset.pvq];if(q)openPreview(asQ(q),{back:openMyQuotes});return}
+ if(b.dataset.pv==='back'){const f=PV.opt.back;PV.Q=null;if(f)f();else closeSheet();return}
+ if(b.dataset.pv==='dl'){const m=$('pvMsg');
+  if(PV.opt.current){if(!S.name.trim()||S.phone.replace(/\D/g,'').length<7){m.textContent=t('fill');return}
+   b.disabled=true;m.textContent=await savePdf(currentSnap());$('pdfMsg').textContent=m.textContent;sendQuote('pdf');b.disabled=false;return}
+  b.disabled=true;m.textContent=await savePdf(PV.Q);b.disabled=false}});
 
 /* updates (notifications) */
 const snapOf=()=>Object.fromEntries(P.map(p=>[p.id,{p:+p.p||0,so:!!p.so}]));
@@ -465,6 +502,7 @@ function afterRender(){
  $('meBtn').classList.toggle('in',!!AU.user);
  $('langSel').value=S.lang;
  const{total,monthly,L}=calc();const any=L.length>0;$('qbar').classList.toggle('on',any);
+ const pb=$('prevBtn');if(pb){pb.textContent=t2('preview');pb.disabled=!L.some(l=>l.v!=null)}
  $('qbarT').textContent=usd(total||monthly)+(monthly&&!total?' / '+t('rtMonth'):'');$('qbarBtn').textContent=t2('viewQuote')}
 $('qbarBtn').onclick=()=>$('ticket').scrollIntoView({behavior:'smooth'});
 $('bellBtn').onclick=()=>{openUpdates();if('Notification' in window&&Notification.permission==='default'&&PROF?.notify!==false)Notification.requestPermission().catch(()=>{})};
