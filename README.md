@@ -27,3 +27,13 @@ The customer quote app for Sabino Solutions. Customers sign in (Google or email)
 5. **GitHub:** turn on **Settings → Pages** (Deploy from a branch → `main` / root).
 6. **Firebase → Authentication → Settings → Authorized domains:** add `<your-github-username>.github.io`.
 7. Open `…/admin.html`, sign in with Google, then choose **Catalogue → Copy my catalogue from the old app**.
+
+## SmartBookkeeper (`/books/`)
+
+Private team bookkeeping for Jayda Ventures: https://ychirino-ss.github.io/sabino-quote/books/
+
+- Sign in with Google or email. Only people on the team (Settings → Team Members) get in; project admins are owners.
+- Data is stored in Firestore (`books`, `bookTeam`), protected by `firestore.rules`.
+- AI scan/chat are off (free plan): Scan attaches the photo and you type the details.
+- Moving old data: old app → Export Excel, new app → menu → Import Excel. Receipt photos don't move with it.
+- Rebuild: `books/src/patch.js <original.jsx> App.jsx`, then `books/src/build.sh` (esbuild; needs react, react-dom, xlsx, firebase).

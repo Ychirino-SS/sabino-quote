@@ -1,0 +1,1 @@
+cd "$(dirname "$0")" && npx esbuild src/main.jsx --bundle --minify --format=iife --target=es2019 --define:process.env.NODE_ENV='"production"' --loader:.jsx=jsx --jsx=automatic --outfile=dist/app.js --log-level=warning

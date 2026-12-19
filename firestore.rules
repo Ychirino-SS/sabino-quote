@@ -2,12 +2,12 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // ADMINS: put the email address(es) you sign in with on the admin page here.
+    // ADMINS: put the email address(es) you sign in with here, in lowercase.
     // Sign in to the admin page with Google using this address.
     function isAdmin() {
       return request.auth != null
         && request.auth.token.email_verified == true
-        && request.auth.token.email in ['YOUR-EMAIL@EXAMPLE.COM'];
+        && request.auth.token.email.lower() in ['your-email@example.com'];
     }
 
     // Catalogue, categories, prices, announcement: everyone reads, only admins change.
@@ -36,6 +36,29 @@ service cloud.firestore {
       allow read: if isAdmin()
         || (request.auth != null && resource.data.uid == request.auth.uid);
       allow update, delete: if isAdmin();
+    }
+
+    // ---------- SmartBookkeeper (/books/) ----------
+    // Team list: one document per login email, with a role (owner, collaborator, viewer).
+    function myEmail() { return request.auth.token.email.lower(); }
+    function inTeam() {
+      return request.auth != null && request.auth.token.email_verified == true
+        && exists(/databases/$(database)/documents/bookTeam/$(myEmail()));
+    }
+    function teamRole() { return get(/databases/$(database)/documents/bookTeam/$(myEmail())).data.role; }
+    function bookMember() { return isAdmin() || inTeam(); }
+    function bookEditor() { return isAdmin() || (inTeam() && teamRole() in ['owner', 'collaborator']); }
+    function bookOwner()  { return isAdmin() || (inTeam() && teamRole() == 'owner'); }
+
+    // Bookkeeping data: team reads; owners and collaborators change; viewers only add log entries.
+    match /books/{key} {
+      allow read: if bookMember();
+      allow write: if bookEditor() || (bookMember() && key in ['jayda-actlog', 'jayda-users']);
+    }
+    match /bookTeam/{email} {
+      allow read: if bookMember()
+        || (request.auth != null && request.auth.token.email_verified == true && email == myEmail());
+      allow write: if bookOwner();
     }
   }
 }
