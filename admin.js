@@ -7,7 +7,7 @@ cuse('user').then(async u=>{let ok=false;try{ok=!!u&&await u.canEdit()}catch(e){
  if(ok){$('admBtn').hidden=false;if(location.hash==='#admin')openAdmin(true)}});
 function openAdmin(on){A.on=on;$('shop').hidden=on;$('hero').hidden=on;$('qbar').hidden=on;$('admin').hidden=!on;$('admBtn').textContent=on?'← Shop':'Admin';
  try{history.replaceState(null,'',on?'#admin':location.pathname+location.search)}catch(e){}
- if(on&&db&&!A.sub){A.sub=true;db.collection('quotes').orderBy('ts','desc').limit(300).onSnapshot(sn=>{const first=!A.qInit;A.qInit=true;const before=new Set(A.quotes.map(q=>q.id));A.quotes=sn.docs.map(x=>({...x.data({serverTimestamps:'estimate'}),id:x.id}));const fresh=A.quotes.filter(q=>!before.has(q.id));if(!first&&fresh.length){say('New quote from '+(fresh[0].name||'a customer')+'.');if(document.hidden&&'Notification' in window&&Notification.permission==='granted')try{new Notification('New quote',{body:(fresh[0].name||'')+' · '+usd(fresh[0].total||fresh[0].monthly||0),icon:'icon-192.png'})}catch(e){}}renderAdmin()},e=>{console.warn(e)});db.collection('clients').onSnapshot(sn=>{A.clients=sn.docs.map(x=>({...x.data(),id:x.id})).sort((a,b)=>String(a.name).localeCompare(String(b.name)));renderAdmin()},()=>{})}
+ if(on&&db&&!A.sub){A.sub=true;A.users=[];db.collection('users').onSnapshot(sn=>{A.users=sn.docs.map(x=>({...x.data(),id:x.id}));renderAdmin()},e=>console.warn(e));db.collection('quotes').orderBy('ts','desc').limit(300).onSnapshot(sn=>{const first=!A.qInit;A.qInit=true;const before=new Set(A.quotes.map(q=>q.id));A.quotes=sn.docs.map(x=>({...x.data({serverTimestamps:'estimate'}),id:x.id}));const fresh=A.quotes.filter(q=>!before.has(q.id));if(!first&&fresh.length){say('New quote from '+(fresh[0].name||'a customer')+'.');if(document.hidden&&'Notification' in window&&Notification.permission==='granted')try{new Notification('New quote',{body:(fresh[0].name||'')+' · '+usd(fresh[0].total||fresh[0].monthly||0),icon:'icon-192.png'})}catch(e){}}renderAdmin()},e=>{console.warn(e)});db.collection('clients').onSnapshot(sn=>{A.clients=sn.docs.map(x=>({...x.data(),id:x.id})).sort((a,b)=>String(a.name).localeCompare(String(b.name)));renderAdmin()},()=>{})}
  renderAdmin(true);scrollTo(0,0)}
 $('admBtn').onclick=()=>openAdmin(!A.on);
 const say=m=>{A.msg=m;const e=$('amsg');if(e)e.textContent=m};
@@ -16,10 +16,10 @@ renderAdmin=function(force){if(!A.on)return;if(A.dirty&&!force)return;
  const w=$('admWrap');
  if(!db){w.innerHTML='<div class="adm"><h1>Admin</h1><p class="lead">The database can’t be reached in this view. Check firebase-config.js and your internet connection.</p></div>';return}
  const nq=A.quotes.filter(q=>q.st!=='done').length;
- const tabs=[['quotes','Quotes'+(nq?' ('+nq+')':'')],['products','Catalogue'],['cats','Categories'],['news','Announcement'],['prices','Prices & settings'],['clients','Clients']];
+ const tabs=[['quotes','Quotes'+(nq?' ('+nq+')':'')],['products','Catalogue'],['cats','Categories'],['news','Announcement'],['prices','Prices & settings'],['customers','Customers'],['clients','Client records']];
  let h=`<div class="adm"><div class="row" style="justify-content:space-between;align-items:center;margin:0"><h1 style="margin:0">Back office</h1><button class="btn ghost sm" data-qout="1">Sign out</button></div><p class="note">Only admin accounts can open this page or change data. Customers use the app at the main address and never see this page.</p>
  <div class="atabs">${tabs.map(([k,l])=>`<button class="chip" data-at="${k}" aria-pressed="${A.tab===k}">${l}</button>`).join('')}</div><p class="amsg" id="amsg">${esc(A.msg)}</p>`;
- if(A.tab==='quotes')h+=quoteTab();else if(A.tab==='products')h+=prodTab();else if(A.tab==='cats')h+=catTab();else if(A.tab==='news')h+=newsTab();else if(A.tab==='prices')h+=priceTab();else h+=clientTab();
+ if(A.tab==='quotes')h+=quoteTab();else if(A.tab==='customers')h+=custTab();else if(A.tab==='products')h+=prodTab();else if(A.tab==='cats')h+=catTab();else if(A.tab==='news')h+=newsTab();else if(A.tab==='prices')h+=priceTab();else h+=clientTab();
  w.innerHTML=h+'</div>';if(A.tab==='prices'){rtStatus();smStatus()}}
 function prodTab(){let h=`<div class="row" style="margin:0 0 12px"><button class="btn" data-pe="new">+ Add product or service</button></div>`;
  if(dbEmpty)h+=`<div class="ai" style="margin:0 0 12px"><b>Your catalogue is empty</b><p class="note">Customers see the built-in list for now. Copy over the catalogue and prices you had in the old app with one tap.</p><div class="row"><button class="btn" data-seed="1">Copy my catalogue from the old app</button></div></div>`;
@@ -274,3 +274,18 @@ $('admin').addEventListener('click',async e=>{const b=e.target.closest('[data-se
   const cur=await db.doc('config/main').get();if(!cur.exists&&j.config&&j.config.main)batch.set(db.doc('config/main'),j.config.main);
   await batch.commit();say('Copied '+Object.keys(j.products||{}).length+' products'+(!cur.exists?' and your prices':'')+'.')}
  catch(x){b.disabled=false;say('Could not copy: '+(x.code||x.message||'error'))}});
+
+/* ---------- customers: accounts + guests who sent quotes ---------- */
+function custTab(){const M=new Map();const ms=q=>q.ts&&q.ts.toDate?q.ts.toDate().getTime():0;
+ for(const u of A.users||[]){const p=u.prof||{};M.set('u:'+u.id,{name:p.name||'',phone:p.phone||'',email:u.email||'',org:p.kind===1?p.org||'':'',emp:p.kind===1?p.emp||'':'',acc:true,n:0,last:0,lastQ:null})}
+ for(const q of A.quotes){const k=q.uid?'u:'+q.uid:'g:'+String(q.phone||'').replace(/\D/g,'');let c=M.get(k);
+  if(!c){c={name:q.name||'',phone:q.phone||'',email:q.email||'',org:q.org||'',emp:'',acc:!!q.uid,n:0,last:0,lastQ:null};M.set(k,c)}
+  c.n++;if(ms(q)>=c.last){c.last=ms(q);c.lastQ=q;if(!c.name)c.name=q.name||'';if(!c.phone)c.phone=q.phone||''}}
+ const L=[...M.values()].sort((x,y)=>y.last-x.last);const nAcc=L.filter(c=>c.acc).length;
+ let h=`<p class="note">${nAcc} with an account · ${L.length-nAcc} guests who sent a quote. Guests appear here once they download or send a quote.</p>`;
+ if(!L.length)return h+'<p class="empty">No customers yet.</p>';
+ return h+L.map(c=>{const ph=String(c.phone||'').replace(/\D/g,'');return`<div class="qcard"><div class="qh"><div><b>${esc(c.name||'(no name yet)')}</b>${c.org?' · '+esc(c.org)+(c.emp?' ('+esc(c.emp)+' employees)':''):''}
+  <div class="note">${c.acc?'Account'+(c.email?' · '+esc(c.email):''):'Guest'}${c.phone?' · '+esc(c.phone):''}</div>
+  <div class="note">${c.n?c.n+' quote'+(c.n>1?'s':'')+' · last '+esc(new Date(c.last).toLocaleDateString()):'No quotes yet'}</div></div>
+  <div class="qt">${c.lastQ?esc(usd(c.lastQ.total||c.lastQ.monthly||0)):''}</div></div>
+  <div class="row" style="margin:8px 0 0">${ph?`<a class="btn sm" href="https://wa.me/${ph}" target="_blank" rel="noopener">WhatsApp</a>`:''}${c.lastQ?`<button class="btn ghost sm" data-qpdf="${esc(c.lastQ.id)}">View last quote</button>`:''}</div></div>`}).join('')}
