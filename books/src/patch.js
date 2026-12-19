@@ -10,7 +10,7 @@ rep('const expList=(ed||SEED_EXP)','const expList=(ed||[])');
 rep('const incList=(id||SEED_INC)','const incList=(id||[])');
 
 // App gets the signed-in account
-rep('export default function App(){','export default function App({authEmail,authName,teamRole,onSignOut}){');
+rep('export default function App(){','export default function App({authEmail,authName,teamRole,onSignOut,onSwitch,isDemo}){');
 
 // Auto sign-in: match Firebase account to team member
 rep('  useEffect(()=>{if(loading)return;setExpRaw(',
@@ -95,10 +95,16 @@ rep('if(rawUsers.some(u=>isPlaintextPin(u.pin)||(u.id==="u1"&&u.name==="Yavis"))
 
 rep('Upload any receipt or invoice — JPG, PNG, or PDF. Sabino extracts the details and attaches the file.','Snap or upload a receipt or invoice (JPG, PNG or PDF), fill in the details, and the file is saved with the record.');
 
+// Multi-company: switch button, demo label, setup uses the company's own brands
+rep('<button onClick={()=>{logAct("User logged out",currentUser.name);setTimeout(()=>onSignOut&&onSignOut(),300);}} style={{...btn("#334155","#94a3b8",{fontSize:11,padding:"7px 12px"})}}>↩ Logout</button>',
+'{onSwitch&&<button onClick={onSwitch} style={{...btn("#334155","#94a3b8",{fontSize:11,padding:"7px 12px"})}}>⇄ Companies</button>}<button onClick={()=>{logAct("User logged out",currentUser.name);setTimeout(()=>onSignOut&&onSignOut(),300);}} style={{...btn(isDemo?"#6366f1":"#334155",isDemo?"#fff":"#94a3b8",{fontSize:11,padding:"7px 12px"})}}>{isDemo?"Exit demo":"↩ Logout"}</button>');
+rep('const [draftBrands,setDraftBrands]=useState([...DEFAULT_BRANDS]);','const [draftBrands,setDraftBrands]=useState(existingSettings?.brands?.length?[...existingSettings.brands]:[...DEFAULT_BRANDS]);');
+
 // Add-member form
 s+=`
 
 function AddMember({users,onSaveUsers}){
+  const JB=window.BK_JoinBox;
   const [n,setN]=useState("");const [em,setEm]=useState("");const [r,setR]=useState("collaborator");const [err,setErr]=useState("");
   const add=async()=>{
     const e=em.trim().toLowerCase();
@@ -119,6 +125,7 @@ function AddMember({users,onSaveUsers}){
     </div>
     {err&&<div style={{fontSize:12,color:"#ef4444",marginTop:6}}>{err}</div>}
     <div style={{fontSize:11,color:"#94a3b8",marginTop:8}}>They open this app and sign in with that email (Google or email + password).</div>
+    {JB&&<JB users={users} onSaveUsers={onSaveUsers}/>}
   </div>);
 }
 `;

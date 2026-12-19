@@ -30,10 +30,11 @@ The customer quote app for Sabino Solutions. Customers sign in (Google or email)
 
 ## SmartBookkeeper (`/books/`)
 
-Private team bookkeeping for Jayda Ventures: https://ychirino-ss.github.io/sabino-quote/books/
+Bookkeeping for many companies: https://ychirino-ss.github.io/sabino-quote/books/
 
-- Sign in with Google or email. Only people on the team (Settings → Team Members) get in; project admins are owners.
-- Data is stored in Firestore (`books`, `bookTeam`), protected by `firestore.rules`.
+- Anyone signs in (Google or email), then creates their own company (they become owner) or asks to join one with a 6-character join code. Owners approve requests in Settings → Team Members, or add people by email directly.
+- "Try the demo" shows the Jayda Ventures setup with sample numbers, in the browser only (nothing saved).
+- Data: `companies/{id}` (with `members`, `data`, `requests`), `codes`, `userCos` — all protected by `firestore.rules`.
 - AI scan/chat are off (free plan): Scan attaches the photo and you type the details.
-- Moving old data: old app → Export Excel, new app → menu → Import Excel. Receipt photos don't move with it.
+- Moving data from the old Claude version: Export Excel there, then menu → Import Excel here.
 - Rebuild: `books/src/patch.js <original.jsx> App.jsx`, then `books/src/build.sh` (esbuild; needs react, react-dom, xlsx, firebase).

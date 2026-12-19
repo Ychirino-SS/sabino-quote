@@ -38,27 +38,59 @@ service cloud.firestore {
       allow update, delete: if isAdmin();
     }
 
-    // ---------- SmartBookkeeper (/books/) ----------
-    // Team list: one document per login email, with a role (owner, collaborator, viewer).
+    // ---------- SmartBookkeeper (/books/): many companies, each with its own team ----------
+    function signedIn() { return request.auth != null && request.auth.token.email_verified == true; }
     function myEmail() { return request.auth.token.email.lower(); }
-    function inTeam() {
-      return request.auth != null && request.auth.token.email_verified == true
-        && exists(/databases/$(database)/documents/bookTeam/$(myEmail()));
+    function coPath(cid) { return /databases/$(database)/documents/companies/$(cid); }
+    function memPath(cid) { return /databases/$(database)/documents/companies/$(cid)/members/$(myEmail()); }
+    function isMember(cid) { return signedIn() && exists(memPath(cid)); }
+    function roleIn(cid) { return get(memPath(cid)).data.role; }
+    function isEditor(cid) { return isMember(cid) && roleIn(cid) in ['owner', 'collaborator']; }
+    function isOwner(cid) { return isMember(cid) && roleIn(cid) == 'owner'; }
+    // Creating a new company in one go (company + yourself as owner).
+    function newCoByMe(cid) {
+      return signedIn() && !exists(coPath(cid)) && getAfter(coPath(cid)).data.ownerEmail == myEmail();
     }
-    function teamRole() { return get(/databases/$(database)/documents/bookTeam/$(myEmail())).data.role; }
-    function bookMember() { return isAdmin() || inTeam(); }
-    function bookEditor() { return isAdmin() || (inTeam() && teamRole() in ['owner', 'collaborator']); }
-    function bookOwner()  { return isAdmin() || (inTeam() && teamRole() == 'owner'); }
 
-    // Bookkeeping data: team reads; owners and collaborators change; viewers only add log entries.
-    match /books/{key} {
-      allow read: if bookMember();
-      allow write: if bookEditor() || (bookMember() && key in ['jayda-actlog', 'jayda-users']);
+    match /companies/{cid} {
+      allow create: if signedIn() && request.resource.data.ownerEmail == myEmail()
+        && getAfter(memPath(cid)).data.role == 'owner';
+      allow get: if isMember(cid);
+      allow update: if isOwner(cid) && request.resource.data.ownerEmail == resource.data.ownerEmail
+        && request.resource.data.code == resource.data.code;
+      match /members/{email} {
+        allow read: if isMember(cid) || (signedIn() && email == myEmail());
+        allow create: if isOwner(cid)
+          || (newCoByMe(cid) && email == myEmail() && request.resource.data.role == 'owner');
+        allow update, delete: if isOwner(cid);
+      }
+      // Bookkeeping data: team reads; owners and collaborators change; viewers only add log entries.
+      match /data/{key} {
+        allow read: if isMember(cid);
+        allow write: if isEditor(cid) || (isMember(cid) && key in ['jayda-actlog', 'jayda-users']);
+      }
+      // Requests to join: anyone signed in can ask; owners see and answer them.
+      match /requests/{uid} {
+        allow create, update: if signedIn() && uid == request.auth.uid
+          && request.resource.data.email == myEmail();
+        allow get: if isOwner(cid) || (signedIn() && uid == request.auth.uid);
+        allow list: if isOwner(cid);
+        allow delete: if isOwner(cid) || (signedIn() && uid == request.auth.uid);
+      }
     }
-    match /bookTeam/{email} {
-      allow read: if bookMember()
-        || (request.auth != null && request.auth.token.email_verified == true && email == myEmail());
-      allow write: if bookOwner();
+    // Join codes: look one up, never list them.
+    match /codes/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn() && getAfter(coPath(request.resource.data.cid)).data.ownerEmail == myEmail()
+        && getAfter(coPath(request.resource.data.cid)).data.code == code;
     }
+    // Each person's list of companies.
+    match /userCos/{email}/cos/{cid} {
+      allow read: if signedIn() && email == myEmail();
+      allow create, update: if isOwner(cid) || (newCoByMe(cid) && email == myEmail());
+      allow delete: if isOwner(cid) || (signedIn() && email == myEmail());
+    }
+    // Data from the first single-company version: admins can read it to bring it into a company.
+    match /books/{key} { allow read: if isAdmin(); }
   }
 }
